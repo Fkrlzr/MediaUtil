@@ -408,7 +408,7 @@ class MediaUtilApp {
                 <span>${esc(t("navSettings"))}</span>
               </button>
               <div class="mono" style="font-size:10px;color:var(--color-mute);padding:0 12px;">
-                v1.0.0 | Offline-First
+                v1.0.1 | Offline-First
               </div>
             </div>
           </aside>

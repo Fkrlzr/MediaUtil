@@ -1,6 +1,6 @@
 [package]
 name = "mediautil"
-version = "1.0.0"
+version = "1.0.1"
 description = "All-in-one offline-first media utility for Windows"
 authors = ["MediaUtil"]
 edition = "2021"

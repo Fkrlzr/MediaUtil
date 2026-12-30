@@ -226,7 +226,7 @@ fn write_at_offset(file: &std::fs::File, offset: u64, buf: &[u8]) -> std::io::Re
 
 fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("MediaUtil/1.0")
+        .user_agent("MediaUtil/1.0.1")
         .pool_max_idle_per_host(12)
         .tcp_nodelay(true)
         .connect_timeout(Duration::from_secs(15))
