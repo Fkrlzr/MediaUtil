@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, esc, formatDuration, uid } from "../api";
+import { getLanguage, t } from "../i18n";
 import type {
   DependencyStatus,
   YoutubeMetadata,
@@ -79,12 +80,12 @@ export class YoutubeView {
         const clip = await navigator.clipboard.readText();
         if (clip.trim()) this.urlInput = clip.trim();
       } catch {
-        // Clipboard permission denied or unavailable; proceed with current input
+        // Clipboard permission denied or unavailable
       }
     }
     const url = this.urlInput.trim();
     if (!url) {
-      this.analyzeError = "Tempelkan tautan YouTube terlebih dahulu.";
+      this.analyzeError = t("ytPasteFirst");
       this.render();
       return;
     }
@@ -124,7 +125,7 @@ export class YoutubeView {
       percent: 0,
       speed: "-",
       eta: "-",
-      stageText: "Menunggu antrean",
+      stageText: t("ytWaiting"),
     };
     this.queue.unshift(item);
     this.render();
@@ -142,7 +143,7 @@ export class YoutubeView {
         const next = [...this.queue].reverse().find((q) => q.status === "queued");
         if (!next) break;
         next.status = "running";
-        next.stageText = "Memulai unduhan";
+        next.stageText = t("ytStarting");
         this.render();
 
         try {
@@ -156,17 +157,17 @@ export class YoutubeView {
           });
           next.status = "done";
           next.percent = 100;
-          next.stageText = "Selesai";
+          next.stageText = t("ytDone");
           next.outputPath = res.outputPath;
           this.host.showToast(
-            "Unduhan Selesai",
+            t("ytToastTitle"),
             `${next.title} (${next.format.toUpperCase()})`,
             res.outputPath
           );
         } catch (err) {
           next.status = "error";
           next.error = String(err);
-          next.stageText = "Gagal";
+          next.stageText = t("ytFailed");
         }
         this.render();
       }
@@ -178,29 +179,30 @@ export class YoutubeView {
   public render(): void {
     if (!this.container) return;
     const deps = this.host.getDeps();
-    const missingEngine = deps && (!deps.ytdlp.installed || !deps.ffmpeg.installed);
+    const missingTools: string[] = [];
+    if (deps && !deps.ytdlp.installed) missingTools.push("yt-dlp");
+    if (deps && !deps.ffmpeg.installed) missingTools.push("FFmpeg");
+    const joiner = getLanguage() === "id" ? " dan " : " and ";
     const hasQueued = this.queue.some((q) => q.status === "queued");
 
     this.container.innerHTML = `
       <div class="view-wrap">
         <div class="page-header">
           <div>
-            <h1 class="display page-title">YOUTUBE <span class="page-title-highlight">CONVERTER</span></h1>
-            <p class="page-subtitle">Unduh audio MP3 atau video MP4 lokal lewat yt-dlp dan FFmpeg tanpa iklan.</p>
+            <h1 class="display page-title">${esc(t("ytTitleLeft"))} <span class="page-title-highlight">${esc(t("ytTitleRight"))}</span></h1>
+            <p class="page-subtitle">${esc(t("ytSubtitle"))}</p>
           </div>
         </div>
 
         ${
-          missingEngine
+          missingTools.length > 0
             ? `
           <div class="alert alert-warn" role="alert">
             <div>
-              <p class="label" style="margin:0;">Engine Belum Lengkap</p>
-              <p style="margin:4px 0 0;font-size:13px;">
-                ${!deps.ytdlp.installed ? "yt-dlp" : ""}${!deps.ytdlp.installed && !deps.ffmpeg.installed ? " dan " : ""}${!deps.ffmpeg.installed ? "FFmpeg" : ""} belum terpasang. Unduh otomatis satu klik melalui menu Pengaturan.
-              </p>
+              <p class="label" style="margin:0;">${esc(t("ytMissingTitle"))}</p>
+              <p style="margin:4px 0 0;font-size:13px;">${esc(t("ytMissingBody", { tools: missingTools.join(joiner) }))}</p>
             </div>
-            <button type="button" class="btn btn-sm btn-primary" data-action="go-settings">Buka Pengaturan</button>
+            <button type="button" class="btn btn-sm btn-primary" data-action="go-settings">${esc(t("ytOpenSettings"))}</button>
           </div>
         `
             : ""
@@ -208,18 +210,18 @@ export class YoutubeView {
 
         <section class="panel stack">
           <div class="field">
-            <label for="yt-url-input" class="label">Tautan YouTube (Video, youtu.be, atau Shorts)</label>
+            <label for="yt-url-input" class="label">${esc(t("ytUrlLabel"))}</label>
             <div class="row-nowrap">
               <input
                 id="yt-url-input"
                 type="url"
                 class="input"
-                placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
+                placeholder="${esc(t("ytUrlPlaceholder"))}"
                 value="${esc(this.urlInput)}"
                 ${this.analyzing ? "disabled" : ""}
               />
               <button type="button" class="btn btn-primary" data-action="analyze" ${this.analyzing ? "disabled" : ""}>
-                ${this.analyzing ? "Menganalisis..." : "Paste & Analyze"}
+                ${esc(this.analyzing ? t("ytAnalyzing") : t("ytAnalyze"))}
               </button>
             </div>
           </div>
@@ -229,10 +231,10 @@ export class YoutubeView {
               ? `
             <div class="alert alert-error" role="alert">
               <div>
-                <p class="label" style="margin:0;">Gagal Menganalisis Tautan</p>
+                <p class="label" style="margin:0;">${esc(t("ytAnalyzeErrTitle"))}</p>
                 <p class="mono" style="margin:4px 0 0;font-size:12px;color:var(--color-ink);">${esc(this.analyzeError)}</p>
               </div>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-error">Tutup</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-error">${esc(t("close"))}</button>
             </div>
           `
               : ""
@@ -246,7 +248,7 @@ export class YoutubeView {
                 ${
                   this.metadata.thumbnail
                     ? `<img class="yt-thumb" src="${esc(this.metadata.thumbnail)}" alt="Thumbnail ${esc(this.metadata.title)}" width="210" height="118" />`
-                    : `<div class="yt-thumb" style="display:flex;align-items:center;justify-content:center;"><span class="label">No Preview</span></div>`
+                    : `<div class="yt-thumb" style="display:flex;align-items:center;justify-content:center;"><span class="label">${esc(t("ytNoPreview"))}</span></div>`
                 }
                 <div class="stack" style="flex:1;min-width:0;gap:6px;">
                   <div style="font-weight:700;font-size:15px;">${esc(this.metadata.title)}</div>
@@ -259,7 +261,7 @@ export class YoutubeView {
 
               <div class="grid-2" style="padding-top:6px;border-top:2px solid var(--color-hair);">
                 <div class="field">
-                  <span class="label">Format Output</span>
+                  <span class="label">${esc(t("ytFormatLabel"))}</span>
                   <div class="row">
                     <button type="button" class="btn-chip ${this.format === "mp4" ? "active" : ""}" data-fmt="mp4">MP4 (Video)</button>
                     <button type="button" class="btn-chip ${this.format === "mp3" ? "active" : ""}" data-fmt="mp3">MP3 (Audio)</button>
@@ -270,7 +272,7 @@ export class YoutubeView {
                   this.format === "mp3"
                     ? `
                   <div class="field">
-                    <label for="yt-bitrate" class="label">Bitrate Audio</label>
+                    <label for="yt-bitrate" class="label">${esc(t("ytBitrateLabel"))}</label>
                     <select id="yt-bitrate" class="select">
                       ${[128, 192, 320]
                         .map(
@@ -283,7 +285,7 @@ export class YoutubeView {
                 `
                     : `
                   <div class="field">
-                    <label for="yt-res" class="label">Resolusi Video</label>
+                    <label for="yt-res" class="label">${esc(t("ytResLabel"))}</label>
                     <select id="yt-res" class="select">
                       ${this.metadata.resolutions
                         .map(
@@ -298,16 +300,16 @@ export class YoutubeView {
               </div>
 
               <div class="field">
-                <label for="yt-outdir" class="label">Folder Tujuan</label>
+                <label for="yt-outdir" class="label">${esc(t("ytOutputDirLabel"))}</label>
                 <div class="row-nowrap">
                   <input id="yt-outdir" type="text" class="input" value="${esc(this.effectiveOutputDir)}" readonly />
-                  <button type="button" class="btn btn-secondary" data-action="pick-dir">Pilih Folder</button>
+                  <button type="button" class="btn btn-secondary" data-action="pick-dir">${esc(t("browseFolder"))}</button>
                 </div>
               </div>
 
               <div class="row">
-                <button type="button" class="btn btn-primary" data-action="download-now">Unduh Sekarang</button>
-                <button type="button" class="btn btn-secondary" data-action="enqueue-only">Tambah ke Antrean</button>
+                <button type="button" class="btn btn-primary" data-action="download-now">${esc(t("ytDownloadNow"))}</button>
+                <button type="button" class="btn btn-secondary" data-action="enqueue-only">${esc(t("ytAddQueue"))}</button>
               </div>
             </div>
           `
@@ -317,16 +319,16 @@ export class YoutubeView {
 
         <section class="stack">
           <div class="row-between">
-            <h2 class="label" style="margin:0;">Antrean Unduhan (${this.queue.length})</h2>
+            <h2 class="label" style="margin:0;">${esc(t("ytQueueHeading", { count: this.queue.length }))}</h2>
             <div class="row">
               ${
                 hasQueued && !this.processingQueue
-                  ? `<button type="button" class="btn btn-sm btn-primary" data-action="start-queue">Mulai Antrean</button>`
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-action="start-queue">${esc(t("ytStartQueue"))}</button>`
                   : ""
               }
               ${
                 this.queue.some((q) => q.status === "done" || q.status === "error")
-                  ? `<button type="button" class="btn btn-sm btn-ghost" data-action="clear-finished">Bersihkan Selesai</button>`
+                  ? `<button type="button" class="btn btn-sm btn-ghost" data-action="clear-finished">${esc(t("ytClearFinished"))}</button>`
                   : ""
               }
             </div>
@@ -334,7 +336,7 @@ export class YoutubeView {
 
           ${
             this.queue.length === 0
-              ? `<div class="empty-box">Belum ada unduhan di antrean. Tempel link YouTube di atas lalu klik Paste &amp; Analyze.</div>`
+              ? `<div class="empty-box">${esc(t("ytQueueEmpty"))}</div>`
               : `
             <div class="list-box">
               ${this.queue
@@ -357,25 +359,25 @@ export class YoutubeView {
                           : item.status === "running"
                           ? "badge-accent"
                           : "badge-off"
-                      }">${item.status === "done" ? "Selesai" : item.status === "error" ? "Gagal" : item.status === "running" ? "Proses" : "Antrean"}</span>
+                      }">${esc(item.status === "done" ? t("ytDone") : item.status === "error" ? t("ytFailed") : item.status === "running" ? t("ytRunning") : t("ytQueued"))}</span>
                       ${
                         item.status === "running"
-                          ? `<button type="button" class="btn btn-sm btn-danger" data-cancel="${item.jobId}">Batal</button>`
+                          ? `<button type="button" class="btn btn-sm btn-danger" data-cancel="${item.jobId}">${esc(t("cancel"))}</button>`
                           : ""
                       }
                       ${
                         item.status === "done" && item.outputPath
-                          ? `<button type="button" class="btn btn-sm btn-secondary" data-open="${esc(item.outputPath)}">Buka Folder</button>`
+                          ? `<button type="button" class="btn btn-sm btn-secondary" data-open="${esc(item.outputPath)}">${esc(t("openFolder"))}</button>`
                           : ""
                       }
                       ${
                         item.status === "error"
-                          ? `<button type="button" class="btn btn-sm btn-secondary" data-retry="${item.jobId}">Coba Lagi</button>`
+                          ? `<button type="button" class="btn btn-sm btn-secondary" data-retry="${item.jobId}">${esc(t("retry"))}</button>`
                           : ""
                       }
                       ${
                         item.status !== "running"
-                          ? `<button type="button" class="btn btn-sm btn-ghost" data-remove="${item.jobId}">Hapus</button>`
+                          ? `<button type="button" class="btn btn-sm btn-ghost" data-remove="${item.jobId}">${esc(t("remove"))}</button>`
                           : ""
                       }
                     </div>
@@ -477,8 +479,7 @@ export class YoutubeView {
 
     root.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const id = btn.dataset.cancel!;
-        void api.cancelJob(id);
+        void api.cancelJob(btn.dataset.cancel!);
       });
     });
     root.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((btn) => {
@@ -493,7 +494,7 @@ export class YoutubeView {
           item.status = "queued";
           item.error = undefined;
           item.percent = 0;
-          item.stageText = "Menunggu antrean";
+          item.stageText = t("ytWaiting");
           this.render();
           void this.processQueue();
         }

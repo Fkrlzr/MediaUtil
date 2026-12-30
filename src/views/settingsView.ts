@@ -1,9 +1,11 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, esc } from "../api";
+import { t } from "../i18n";
 import type {
   AppSettings,
   DependencyStatus,
   DownloadToolProgress,
+  Language,
   ThemeMode,
 } from "../types";
 
@@ -50,16 +52,16 @@ export class SettingsView {
   private async runUpdateYtdlp(): Promise<void> {
     if (this.updatingTool) return;
     this.updatingTool = "yt-dlp";
-    this.toolPct = 5;
-    this.toolMsg = "Memulai pembaruan yt-dlp...";
+    this.toolPct = 3;
+    this.toolMsg = t("setYtdlpStarting");
     this.toolError = null;
     this.render();
     try {
       const st = await api.updateYtdlp();
       await this.host.refreshDeps();
       this.host.showToast(
-        "yt-dlp Diperbarui",
-        `Versi aktif: ${st.version ?? "terbaru"}`
+        t("setYtdlpToastTitle"),
+        t("setYtdlpToastBody", { ver: st.version ?? "latest" })
       );
     } catch (err) {
       this.toolError = String(err);
@@ -73,16 +75,13 @@ export class SettingsView {
     if (this.updatingTool) return;
     this.updatingTool = "ffmpeg";
     this.toolPct = 2;
-    this.toolMsg = "Memulai unduhan FFmpeg Essentials...";
+    this.toolMsg = t("setFfmpegStarting");
     this.toolError = null;
     this.render();
     try {
       await api.installFfmpeg();
       await this.host.refreshDeps();
-      this.host.showToast(
-        "FFmpeg Terpasang",
-        "FFmpeg dan FFprobe siap digunakan untuk kompresi dan konversi."
-      );
+      this.host.showToast(t("setFfmpegToastTitle"), t("setFfmpegToastBody"));
     } catch (err) {
       this.toolError = String(err);
     } finally {
@@ -100,48 +99,58 @@ export class SettingsView {
       <div class="view-wrap">
         <div class="page-header">
           <div>
-            <h1 class="display page-title">PENGATURAN <span class="page-title-highlight">SISTEM</span></h1>
-            <p class="page-subtitle">Kelola tema, folder penyimpanan default, dan pembaruan core engine lokal.</p>
+            <h1 class="display page-title">${esc(t("setTitleLeft"))} <span class="page-title-highlight">${esc(t("setTitleRight"))}</span></h1>
+            <p class="page-subtitle">${esc(t("setSubtitle"))}</p>
           </div>
         </div>
 
         <section class="panel stack">
-          <div class="label">Tampilan &amp; Penyimpanan</div>
+          <div class="label">${esc(t("setAppearance"))}</div>
 
-          <div class="field">
-            <span class="label" style="color:var(--color-ash);">Tema Aplikasi</span>
-            <div class="row">
-              ${(["system", "light", "dark"] as ThemeMode[])
-                .map(
-                  (mode) => `
-                <button type="button" class="btn-chip ${s.theme === mode ? "active" : ""}" data-theme="${mode}">
-                  ${mode === "system" ? "Ikuti Windows" : mode === "light" ? "Terang (Light)" : "Gelap (Dark)"}
-                </button>
-              `
-                )
-                .join("")}
+          <div class="grid-2">
+            <div class="field">
+              <span class="label" style="color:var(--color-ash);">${esc(t("setLangLabel"))}</span>
+              <div class="row">
+                <button type="button" class="btn-chip ${s.language === "en" ? "active" : ""}" data-lang="en">English (Default)</button>
+                <button type="button" class="btn-chip ${s.language === "id" ? "active" : ""}" data-lang="id">Bahasa Indonesia</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="label" style="color:var(--color-ash);">${esc(t("setThemeLabel"))}</span>
+              <div class="row">
+                ${(["system", "light", "dark"] as ThemeMode[])
+                  .map(
+                    (mode) => `
+                  <button type="button" class="btn-chip ${s.theme === mode ? "active" : ""}" data-theme="${mode}">
+                    ${esc(mode === "system" ? t("setThemeSystem") : mode === "light" ? t("setThemeLight") : t("setThemeDark"))}
+                  </button>
+                `
+                  )
+                  .join("")}
+              </div>
             </div>
           </div>
 
           <div class="field">
-            <label for="set-outdir" class="label" style="color:var(--color-ash);">Folder Output Default</label>
+            <label for="set-outdir" class="label" style="color:var(--color-ash);">${esc(t("setOutDirLabel"))}</label>
             <div class="row-nowrap">
               <input id="set-outdir" type="text" class="input" value="${esc(s.outputDir)}" readonly />
-              <button type="button" class="btn btn-secondary" data-action="pick-dir">Pilih Folder</button>
-              <button type="button" class="btn btn-ghost" data-action="open-dir">Buka</button>
+              <button type="button" class="btn btn-secondary" data-action="pick-dir">${esc(t("browseFolder"))}</button>
+              <button type="button" class="btn btn-ghost" data-action="open-dir">${esc(t("open"))}</button>
             </div>
           </div>
 
           <label class="checkbox-label">
             <input type="checkbox" id="set-notify" ${s.notifyOnComplete ? "checked" : ""} />
-            <span>Tampilkan notifikasi Windows saat unduhan atau konversi selesai</span>
+            <span>${esc(t("setNotifyLabel"))}</span>
           </label>
         </section>
 
         <section class="panel stack">
           <div class="row-between">
-            <span class="label">Core Engine &amp; Dependency Updater</span>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="refresh-deps" ${this.updatingTool ? "disabled" : ""}>Cek Ulang</button>
+            <span class="label">${esc(t("setEnginesHeading"))}</span>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="refresh-deps" ${this.updatingTool ? "disabled" : ""}>${esc(t("setRecheck"))}</button>
           </div>
 
           <div class="list-box">
@@ -149,14 +158,14 @@ export class SettingsView {
               <div style="min-width:0;flex:1;">
                 <div class="row">
                   <strong>yt-dlp</strong>
-                  <span class="badge ${deps?.ytdlp.installed ? "badge-ok" : "badge-stop"}">${deps?.ytdlp.installed ? "Terpasang" : "Belum Ada"}</span>
+                  <span class="badge ${deps?.ytdlp.installed ? "badge-ok" : "badge-stop"}">${esc(deps?.ytdlp.installed ? t("setInstalled") : t("setNotInstalled"))}</span>
                 </div>
                 <div class="mono truncate" style="font-size:11px;color:var(--color-ash);margin-top:4px;">
-                  ${deps?.ytdlp.installed ? esc(deps.ytdlp.version ?? deps.ytdlp.path ?? "") : "Diperlukan untuk mengunduh audio/video YouTube."}
+                  ${deps?.ytdlp.installed ? esc(deps.ytdlp.version ?? deps.ytdlp.path ?? "") : esc(t("setYtdlpDesc"))}
                 </div>
               </div>
               <button type="button" class="btn btn-sm btn-primary" data-action="update-ytdlp" ${this.updatingTool ? "disabled" : ""}>
-                ${this.updatingTool === "yt-dlp" ? "Mengunduh..." : deps?.ytdlp.installed ? "Update yt-dlp" : "Unduh yt-dlp"}
+                ${esc(this.updatingTool === "yt-dlp" ? t("setDownloading") : deps?.ytdlp.installed ? t("setYtdlpUpdate") : t("setYtdlpInstall"))}
               </button>
             </div>
 
@@ -164,13 +173,13 @@ export class SettingsView {
               <div style="min-width:0;flex:1;">
                 <div class="row">
                   <strong>FFmpeg &amp; FFprobe</strong>
-                  <span class="badge ${deps?.ffmpeg.installed && deps?.ffprobe.installed ? "badge-ok" : "badge-stop"}">${deps?.ffmpeg.installed && deps?.ffprobe.installed ? "Terpasang" : "Belum Ada"}</span>
+                  <span class="badge ${deps?.ffmpeg.installed && deps?.ffprobe.installed ? "badge-ok" : "badge-stop"}">${esc(deps?.ffmpeg.installed && deps?.ffprobe.installed ? t("setInstalled") : t("setNotInstalled"))}</span>
                 </div>
                 <div class="mono truncate" style="font-size:11px;color:var(--color-ash);margin-top:4px;">
                   ${
                     deps?.ffmpeg.installed
                       ? esc(deps.ffmpeg.version ?? deps.ffmpeg.path ?? "")
-                      : "Diperlukan untuk Kompresor Video 2-Pass, muxing MP4/MP3, dan decode HEIC."
+                      : esc(t("setFfmpegDesc"))
                   }
                 </div>
                 ${
@@ -180,18 +189,18 @@ export class SettingsView {
                 }
               </div>
               <button type="button" class="btn btn-sm btn-primary" data-action="install-ffmpeg" ${this.updatingTool ? "disabled" : ""}>
-                ${this.updatingTool === "ffmpeg" ? "Mengunduh..." : deps?.ffmpeg.installed ? "Perbarui FFmpeg" : "Unduh FFmpeg"}
+                ${esc(this.updatingTool === "ffmpeg" ? t("setDownloading") : deps?.ffmpeg.installed ? t("setFfmpegUpdate") : t("setFfmpegInstall"))}
               </button>
             </div>
 
             <div class="list-item">
               <div style="min-width:0;flex:1;">
                 <div class="row">
-                  <strong>Image Engine (Rust Native + VTracer)</strong>
-                  <span class="badge badge-ok">Built-in</span>
+                  <strong>${esc(t("setImgEngineName"))}</strong>
+                  <span class="badge badge-ok">${esc(t("setBuiltIn"))}</span>
                 </div>
                 <div class="mono" style="font-size:11px;color:var(--color-ash);margin-top:4px;">
-                  PNG, JPG, JPEG, WebP, BMP, TIFF, GIF, ICO, SVG, PDF &amp; Raster-to-SVG berjalan 100% in-process.
+                  ${esc(t("setImgEngineDesc"))}
                 </div>
               </div>
             </div>
@@ -215,7 +224,7 @@ export class SettingsView {
               ? `
             <div class="alert alert-error" role="alert">
               <div class="mono" style="font-size:12px;color:var(--color-ink);">${esc(this.toolError)}</div>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-err">Tutup</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-err">${esc(t("close"))}</button>
             </div>
           `
               : ""
@@ -223,13 +232,10 @@ export class SettingsView {
         </section>
 
         <section class="panel stack">
-          <div class="label">Tentang MediaUtil &amp; Disclaimer Hak Cipta</div>
+          <div class="label">${esc(t("setAboutHeading"))}</div>
+          <p style="margin:0;font-size:13px;color:var(--color-ash);">${esc(t("setAboutBody1"))}</p>
           <p style="margin:0;font-size:13px;color:var(--color-ash);">
-            <strong>MediaUtil v1.0.0</strong> adalah utilitas pengolahan media all-in-one untuk Windows.
-            Seluruh proses kompresi video dan konversi gambar berjalan 100% lokal di komputer Anda tanpa mengunggah file ke server pihak ketiga.
-          </p>
-          <p style="margin:0;font-size:13px;color:var(--color-ash);">
-            <strong>Disclaimer Hak Cipta:</strong> Pengguna bertanggung jawab penuh atas kepatuhan terhadap hukum hak cipta dan ketentuan layanan saat mengunduh konten melalui modul YouTube Converter. Gunakan hanya untuk konten pribadi, berlisensi bebas, atau yang telah memperoleh izin pemilik hak cipta.
+            <strong>${esc(t("setAboutBody2Label"))}</strong> ${esc(t("setAboutBody2"))}
           </p>
         </section>
       </div>
@@ -241,6 +247,14 @@ export class SettingsView {
   private bindEvents(): void {
     if (!this.container) return;
     const root = this.container;
+
+    root.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const language = (btn.dataset.lang === "id" ? "id" : "en") as Language;
+        const cur = this.host.getSettings();
+        void this.host.saveSettings({ ...cur, language });
+      });
+    });
 
     root.querySelectorAll<HTMLButtonElement>("[data-theme]").forEach((btn) => {
       btn.addEventListener("click", () => {

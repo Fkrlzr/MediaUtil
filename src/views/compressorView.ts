@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, esc, formatBytes, formatDuration, uid } from "../api";
+import { t } from "../i18n";
 import type {
   CompressProgress,
   CompressResult,
@@ -13,14 +14,6 @@ export interface CompressorViewHost {
   goToSettings: () => void;
   showToast: (title: string, body: string, folderPath?: string) => void;
 }
-
-const PRESETS = [
-  { label: "Discord Free", mb: 10 },
-  { label: "WhatsApp", mb: 16 },
-  { label: "Email", mb: 25 },
-  { label: "Discord Nitro", mb: 50 },
-  { label: "Besar", mb: 100 },
-];
 
 export class CompressorView {
   private host: CompressorViewHost;
@@ -101,7 +94,7 @@ export class CompressorView {
   private async startCompress(): Promise<void> {
     if (!this.video || this.runningJobId) return;
     if (!Number.isFinite(this.targetMb) || this.targetMb <= 0.2) {
-      this.error = "Masukkan target ukuran minimal 0.2 MB.";
+      this.error = t("compMinErr");
       this.render();
       return;
     }
@@ -109,7 +102,7 @@ export class CompressorView {
     const jobId = uid();
     this.runningJobId = jobId;
     this.progressPct = 0;
-    this.progressStage = "Menyiapkan 2-Pass Encoding...";
+    this.progressStage = t("compPreparing");
     this.error = null;
     this.result = null;
     this.render();
@@ -126,8 +119,11 @@ export class CompressorView {
       });
       this.result = res;
       this.host.showToast(
-        "Kompresi Video Selesai",
-        `Ukuran akhir ${formatBytes(res.compressedBytes)} (hemat ${Math.max(0, res.savedPercent).toFixed(1)}%)`,
+        t("compToastTitle"),
+        t("compToastBody", {
+          size: formatBytes(res.compressedBytes),
+          pct: Math.max(0, res.savedPercent).toFixed(1),
+        }),
         res.outputPath
       );
     } catch (err) {
@@ -146,12 +142,20 @@ export class CompressorView {
     const hasGpu = gpuEncoders.length > 0;
     const busy = this.runningJobId !== null;
 
+    const presets = [
+      { label: "Discord Free", mb: 10 },
+      { label: "WhatsApp", mb: 16 },
+      { label: "Email", mb: 25 },
+      { label: "Discord Nitro", mb: 50 },
+      { label: t("compPresetLarge"), mb: 100 },
+    ];
+
     this.container.innerHTML = `
       <div class="view-wrap">
         <div class="page-header">
           <div>
-            <h1 class="display page-title">VIDEO <span class="page-title-highlight">COMPRESSOR</span></h1>
-            <p class="page-subtitle">Kompresi 2-Pass akurat berbasis target ukuran MB, 100% lokal di perangkat Anda.</p>
+            <h1 class="display page-title">${esc(t("compTitleLeft"))} <span class="page-title-highlight">${esc(t("compTitleRight"))}</span></h1>
+            <p class="page-subtitle">${esc(t("compSubtitle"))}</p>
           </div>
         </div>
 
@@ -160,10 +164,10 @@ export class CompressorView {
             ? `
           <div class="alert alert-warn" role="alert">
             <div>
-              <p class="label" style="margin:0;">FFmpeg Belum Terpasang</p>
-              <p style="margin:4px 0 0;font-size:13px;">Kompresi video membutuhkan FFmpeg dan FFprobe. Unduh langsung lewat menu Pengaturan.</p>
+              <p class="label" style="margin:0;">${esc(t("compMissingTitle"))}</p>
+              <p style="margin:4px 0 0;font-size:13px;">${esc(t("compMissingBody"))}</p>
             </div>
-            <button type="button" class="btn btn-sm btn-primary" data-action="go-settings">Buka Pengaturan</button>
+            <button type="button" class="btn btn-sm btn-primary" data-action="go-settings">${esc(t("ytOpenSettings"))}</button>
           </div>
         `
             : ""
@@ -173,17 +177,17 @@ export class CompressorView {
           ${
             !this.video
               ? `
-            <div class="dropzone" data-action="pick-video" role="region" aria-label="Area unggah video">
-              <div class="label" style="font-size:13px;">${this.probing ? "MEMBACA INFORMASI VIDEO..." : "TARIK & LEPAS VIDEO DI SINI"}</div>
-              <p class="muted" style="margin:0;">Mendukung MP4, MKV, MOV, AVI, dan WebM</p>
-              <button type="button" class="btn btn-primary" data-action="pick-video" ${this.probing ? "disabled" : ""}>Pilih File Video</button>
+            <div class="dropzone" data-action="pick-video" role="region" aria-label="${esc(t("compDropAria"))}">
+              <div class="label" style="font-size:13px;">${esc(this.probing ? t("compDropProbing") : t("compDropTitle"))}</div>
+              <p class="muted" style="margin:0;">${esc(t("compDropHint"))}</p>
+              <button type="button" class="btn btn-primary" data-action="pick-video" ${this.probing ? "disabled" : ""}>${esc(t("compPickBtn"))}</button>
             </div>
           `
               : `
             <div class="panel-tight" style="background:var(--color-paper);">
               <div class="row-between">
                 <div style="min-width:0;flex:1;">
-                  <div class="label" style="color:var(--color-ash);">Video Sumber</div>
+                  <div class="label" style="color:var(--color-ash);">${esc(t("compSourceLabel"))}</div>
                   <div class="truncate" style="font-weight:700;font-size:15px;margin-top:3px;">${esc(this.video.filename)}</div>
                   <div class="row" style="margin-top:8px;">
                     <span class="badge">${this.video.width}x${this.video.height}</span>
@@ -192,14 +196,14 @@ export class CompressorView {
                     <span class="badge badge-off">${esc(this.video.codec)}</span>
                   </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-secondary" data-action="pick-video" ${busy ? "disabled" : ""}>Ganti Video</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-action="pick-video" ${busy ? "disabled" : ""}>${esc(t("compChangeBtn"))}</button>
               </div>
             </div>
           `
           }
 
           <div class="field">
-            <label for="comp-target-mb" class="label">Target Ukuran File (MB)</label>
+            <label for="comp-target-mb" class="label">${esc(t("compTargetLabel"))}</label>
             <div class="row-nowrap">
               <input
                 id="comp-target-mb"
@@ -214,62 +218,64 @@ export class CompressorView {
               <span class="label" style="color:var(--color-ash);">MB</span>
             </div>
             <div class="row" style="margin-top:4px;">
-              ${PRESETS.map(
-                (p) => `
+              ${presets
+                .map(
+                  (p) => `
                 <button
                   type="button"
                   class="btn-chip ${this.targetMb === p.mb ? "active" : ""}"
                   data-preset="${p.mb}"
                   ${busy ? "disabled" : ""}
-                >${p.label} (${p.mb} MB)</button>
+                >${esc(p.label)} (${p.mb} MB)</button>
               `
-              ).join("")}
+                )
+                .join("")}
             </div>
           </div>
 
           <details class="advanced-box">
             <summary>
-              <span>Opsi Lanjutan (Codec, Auto-Downscale, GPU)</span>
+              <span>${esc(t("compAdvSummary"))}</span>
               <span class="mono" style="font-size:11px;color:var(--color-ash);">${this.codec.toUpperCase()}${this.useGpu ? " + GPU" : ""}</span>
             </summary>
             <div class="advanced-body">
               <div class="grid-2">
                 <div class="field">
-                  <label for="comp-codec" class="label">Codec Video</label>
+                  <label for="comp-codec" class="label">${esc(t("compCodecLabel"))}</label>
                   <select id="comp-codec" class="select" ${busy ? "disabled" : ""}>
-                    <option value="h264" ${this.codec === "h264" ? "selected" : ""}>H.264 (Kompatibilitas Maksimal)</option>
-                    <option value="h265" ${this.codec === "h265" ? "selected" : ""}>H.265 / HEVC (Efisiensi Ukuran)</option>
+                    <option value="h264" ${this.codec === "h264" ? "selected" : ""}>${esc(t("compCodecH264"))}</option>
+                    <option value="h265" ${this.codec === "h265" ? "selected" : ""}>${esc(t("compCodecH265"))}</option>
                   </select>
                 </div>
 
                 <div class="field">
-                  <label for="comp-outdir" class="label">Folder Tujuan</label>
+                  <label for="comp-outdir" class="label">${esc(t("ytOutputDirLabel"))}</label>
                   <div class="row-nowrap">
                     <input id="comp-outdir" type="text" class="input" value="${esc(this.effectiveOutputDir)}" readonly />
-                    <button type="button" class="btn btn-secondary" data-action="pick-dir" ${busy ? "disabled" : ""}>Ubah</button>
+                    <button type="button" class="btn btn-secondary" data-action="pick-dir" ${busy ? "disabled" : ""}>${esc(t("change"))}</button>
                   </div>
                 </div>
               </div>
 
               <label class="checkbox-label">
                 <input type="checkbox" id="comp-downscale" ${this.autoDownscale ? "checked" : ""} ${busy ? "disabled" : ""} />
-                <span>Auto-downscale resolusi (720p / 480p saat bitrate rendah agar tidak pecah)</span>
+                <span>${esc(t("compDownscale"))}</span>
               </label>
 
               <label class="checkbox-label">
                 <input type="checkbox" id="comp-gpu" ${this.useGpu && hasGpu ? "checked" : ""} ${busy || !hasGpu ? "disabled" : ""} />
-                <span>Hardware Acceleration GPU (${hasGpu ? esc(gpuEncoders.join(", ")) : "Tidak terdeteksi"})</span>
+                <span>${esc(t("compGpu", { info: hasGpu ? gpuEncoders.join(", ") : t("compGpuNone") }))}</span>
               </label>
             </div>
           </details>
 
           <div class="row">
             <button type="button" class="btn btn-primary" data-action="start" ${!this.video || busy ? "disabled" : ""}>
-              ${busy ? "Mengompres..." : "Kompres Video"}
+              ${esc(busy ? t("compBusyBtn") : t("compStartBtn"))}
             </button>
             ${
               busy
-                ? `<button type="button" class="btn btn-danger" data-action="cancel">Batalkan</button>`
+                ? `<button type="button" class="btn btn-danger" data-action="cancel">${esc(t("cancel"))}</button>`
                 : ""
             }
           </div>
@@ -294,10 +300,10 @@ export class CompressorView {
               ? `
             <div class="alert alert-error" role="alert">
               <div>
-                <p class="label" style="margin:0;">Kompresi Gagal</p>
+                <p class="label" style="margin:0;">${esc(t("compErrTitle"))}</p>
                 <p class="mono" style="margin:4px 0 0;font-size:12px;color:var(--color-ink);">${esc(this.error)}</p>
               </div>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-error">Tutup</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-error">${esc(t("close"))}</button>
             </div>
           `
               : ""
@@ -309,32 +315,32 @@ export class CompressorView {
             ? `
           <section class="stack">
             <div class="row-between">
-              <h2 class="label" style="margin:0;">Hasil Kompresi (Before vs After)</h2>
-              <button type="button" class="btn btn-sm btn-primary" data-action="open-result">Buka Folder</button>
+              <h2 class="label" style="margin:0;">${esc(t("compResultHeading"))}</h2>
+              <button type="button" class="btn btn-sm btn-primary" data-action="open-result">${esc(t("openFolder"))}</button>
             </div>
             <div class="compare-grid">
               <div class="compare-cell">
-                <div class="label" style="color:var(--color-ash);">Ukuran Asli</div>
+                <div class="label" style="color:var(--color-ash);">${esc(t("compOrigSize"))}</div>
                 <div class="compare-val mono">${formatBytes(this.result.originalBytes)}</div>
               </div>
               <div class="compare-cell">
-                <div class="label" style="color:var(--color-ash);">Ukuran Akhir</div>
+                <div class="label" style="color:var(--color-ash);">${esc(t("compFinalSize"))}</div>
                 <div class="compare-val mono" style="color:var(--color-accent);">${formatBytes(this.result.compressedBytes)}</div>
               </div>
               <div class="compare-cell">
-                <div class="label" style="color:var(--color-ash);">Penghematan</div>
+                <div class="label" style="color:var(--color-ash);">${esc(t("compSaved"))}</div>
                 <div class="compare-val mono" style="color:var(--color-ok);">${Math.max(0, this.result.savedPercent).toFixed(1)}%</div>
               </div>
             </div>
             <div class="row">
-              <span class="badge badge-ok">Encoder: ${esc(this.result.encoderUsed)}</span>
+              <span class="badge badge-ok">${esc(t("compEncoder", { enc: this.result.encoderUsed }))}</span>
               ${
                 this.result.targetHeight
-                  ? `<span class="badge badge-accent">Auto-downscale: ${this.result.targetHeight}p</span>`
-                  : `<span class="badge">Resolusi Asli Dipertahankan</span>`
+                  ? `<span class="badge badge-accent">${esc(t("compDownscaledTo", { h: this.result.targetHeight }))}</span>`
+                  : `<span class="badge">${esc(t("compKeptRes"))}</span>`
               }
               <span class="badge ${this.result.compressedBytes <= this.result.targetBytes ? "badge-ok" : "badge-stop"}">
-                ${this.result.compressedBytes <= this.result.targetBytes ? "Sesuai Target MB" : "Sedikit Di Atas Target"}
+                ${esc(this.result.compressedBytes <= this.result.targetBytes ? t("compWithinTarget") : t("compOverTarget"))}
               </span>
             </div>
           </section>

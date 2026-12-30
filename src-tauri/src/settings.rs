@@ -1,12 +1,18 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+fn default_language() -> String {
+    "en".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub output_dir: String,
     pub theme: String, // "system" | "light" | "dark"
     pub notify_on_complete: bool,
+    #[serde(default = "default_language")]
+    pub language: String, // "en" | "id"
 }
 
 impl Default for AppSettings {
@@ -19,8 +25,13 @@ impl Default for AppSettings {
             output_dir: default_dir.to_string_lossy().to_string(),
             theme: "system".to_string(),
             notify_on_complete: true,
+            language: default_language(),
         }
     }
+}
+
+pub fn is_id() -> bool {
+    load_settings().language == "id"
 }
 
 pub fn app_data_root() -> PathBuf {
@@ -46,9 +57,9 @@ pub fn load_settings() -> AppSettings {
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
     let path = settings_path();
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("Gagal membuat folder konfigurasi: {e}"))?;
+        std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create config dir: {e}"))?;
     }
     let json = serde_json::to_string_pretty(settings)
-        .map_err(|e| format!("Gagal menyimpan konfigurasi: {e}"))?;
-    std::fs::write(&path, json).map_err(|e| format!("Gagal menulis settings.json: {e}"))
+        .map_err(|e| format!("Failed to serialize settings: {e}"))?;
+    std::fs::write(&path, json).map_err(|e| format!("Failed to write settings.json: {e}"))
 }

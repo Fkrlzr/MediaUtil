@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, esc, formatBytes } from "../api";
+import { t } from "../i18n";
 import type {
   FileBasicInfo,
   ImageConvertBatchResult,
@@ -73,7 +74,11 @@ export class ImageView {
   public onProgress(p: ImageProgress): void {
     if (!this.converting) return;
     this.progressPct = p.total > 0 ? (p.current / p.total) * 100 : 0;
-    this.progressText = `Memproses ${p.current}/${p.total}: ${p.filename}`;
+    this.progressText = t("imgProcessing", {
+      cur: p.current,
+      tot: p.total,
+      name: p.filename,
+    });
     if (!this.container) return;
     const fill = this.container.querySelector<HTMLElement>("[data-img-fill]");
     const txt = this.container.querySelector<HTMLElement>("[data-img-txt]");
@@ -86,7 +91,7 @@ export class ImageView {
       multiple: true,
       filters: [
         {
-          name: "Gambar",
+          name: "Images",
           extensions: [
             "png",
             "jpg",
@@ -115,7 +120,7 @@ export class ImageView {
     if (this.files.length === 0 || this.converting) return;
     this.converting = true;
     this.progressPct = 5;
-    this.progressText = "Memulai konversi gambar...";
+    this.progressText = t("imgStarting");
     this.error = null;
     this.batchResult = null;
     this.render();
@@ -140,8 +145,8 @@ export class ImageView {
       const okCount = res.items.filter((i) => i.ok).length;
       if (okCount > 0) {
         this.host.showToast(
-          "Konversi Gambar Selesai",
-          `${okCount} file berhasil dikonversi ke ${this.targetFormat.toUpperCase()}.`,
+          t("imgToastTitle"),
+          t("imgToastBody", { count: okCount, fmt: this.targetFormat.toUpperCase() }),
           res.items.find((i) => i.ok)?.outputPath ?? res.outputDir
         );
       }
@@ -162,16 +167,16 @@ export class ImageView {
       <div class="view-wrap">
         <div class="page-header">
           <div>
-            <h1 class="display page-title">IMAGE <span class="page-title-highlight">CONVERTER</span></h1>
-            <p class="page-subtitle">Konversi massal antar format raster, dokumen PDF, dan vektorisasi SVG secara lokal.</p>
+            <h1 class="display page-title">${esc(t("imgTitleLeft"))} <span class="page-title-highlight">${esc(t("imgTitleRight"))}</span></h1>
+            <p class="page-subtitle">${esc(t("imgSubtitle"))}</p>
           </div>
         </div>
 
         <section class="panel stack">
-          <div class="dropzone" data-action="pick-images" role="region" aria-label="Area unggah gambar">
-            <div class="label" style="font-size:13px;">TARIK &amp; LEPAS SATU ATAU BANYAK GAMBAR DI SINI</div>
-            <p class="muted" style="margin:0;">Input: PNG, JPG, JPEG, WebP, BMP, TIFF, GIF, ICO, HEIC, SVG</p>
-            <button type="button" class="btn btn-primary" data-action="pick-images" ${this.converting ? "disabled" : ""}>Tambah Gambar</button>
+          <div class="dropzone" data-action="pick-images" role="region" aria-label="${esc(t("imgDropAria"))}">
+            <div class="label" style="font-size:13px;">${esc(t("imgDropTitle"))}</div>
+            <p class="muted" style="margin:0;">${esc(t("imgDropHint"))}</p>
+            <button type="button" class="btn btn-primary" data-action="pick-images" ${this.converting ? "disabled" : ""}>${esc(t("imgPickBtn"))}</button>
           </div>
 
           ${
@@ -179,8 +184,8 @@ export class ImageView {
               ? `
             <div class="stack" style="gap:8px;">
               <div class="row-between">
-                <span class="label">Daftar File (${this.files.length})</span>
-                <button type="button" class="btn btn-sm btn-ghost" data-action="clear-files" ${this.converting ? "disabled" : ""}>Hapus Semua</button>
+                <span class="label">${esc(t("imgListHeading", { count: this.files.length }))}</span>
+                <button type="button" class="btn btn-sm btn-ghost" data-action="clear-files" ${this.converting ? "disabled" : ""}>${esc(t("imgClearAll"))}</button>
               </div>
               <div class="list-box" style="max-height:210px;overflow-y:auto;">
                 ${this.files
@@ -193,7 +198,7 @@ export class ImageView {
                     </div>
                     <div class="row">
                       <span class="mono" style="font-size:12px;color:var(--color-ash);">${formatBytes(f.sizeBytes)}</span>
-                      <button type="button" class="btn btn-sm btn-ghost" data-rm-idx="${idx}" ${this.converting ? "disabled" : ""}>Hapus</button>
+                      <button type="button" class="btn btn-sm btn-ghost" data-rm-idx="${idx}" ${this.converting ? "disabled" : ""}>${esc(t("remove"))}</button>
                     </div>
                   </div>
                 `
@@ -206,7 +211,7 @@ export class ImageView {
           }
 
           <div class="field">
-            <span class="label">Format Output</span>
+            <span class="label">${esc(t("imgTargetFormat"))}</span>
             <div class="row">
               ${TARGET_FORMATS.map(
                 (fmt) => `
@@ -226,15 +231,15 @@ export class ImageView {
               ? `
             <div class="alert alert-warn">
               <div>
-                <p class="label" style="margin:0;">Catatan Vektorisasi SVG</p>
-                <p style="margin:4px 0 0;font-size:13px;">Konversi raster ke SVG paling optimal untuk logo, ikon, dan ilustrasi datar. Foto kompleks dapat menghasilkan file SVG besar.</p>
+                <p class="label" style="margin:0;">${esc(t("imgSvgNoteTitle"))}</p>
+                <p style="margin:4px 0 0;font-size:13px;">${esc(t("imgSvgNoteBody"))}</p>
               </div>
             </div>
             <div class="field">
-              <span class="label">Preset Tracing SVG</span>
+              <span class="label">${esc(t("imgSvgPresetLabel"))}</span>
               <div class="row">
-                <button type="button" class="btn-chip ${this.svgMode === "color" ? "active" : ""}" data-svg-mode="color">Warna (Color)</button>
-                <button type="button" class="btn-chip ${this.svgMode === "bw" ? "active" : ""}" data-svg-mode="bw">Hitam-Putih (B/W)</button>
+                <button type="button" class="btn-chip ${this.svgMode === "color" ? "active" : ""}" data-svg-mode="color">${esc(t("imgSvgColor"))}</button>
+                <button type="button" class="btn-chip ${this.svgMode === "bw" ? "active" : ""}" data-svg-mode="bw">${esc(t("imgSvgBw"))}</button>
               </div>
             </div>
           `
@@ -245,10 +250,10 @@ export class ImageView {
             this.targetFormat === "pdf"
               ? `
             <div class="field">
-              <span class="label">Mode Dokumen PDF</span>
+              <span class="label">${esc(t("imgPdfModeLabel"))}</span>
               <div class="row">
-                <button type="button" class="btn-chip ${!this.pdfMerge ? "active" : ""}" data-pdf-merge="false">1 Gambar = 1 PDF</button>
-                <button type="button" class="btn-chip ${this.pdfMerge ? "active" : ""}" data-pdf-merge="true">Gabungkan Semua ke 1 PDF</button>
+                <button type="button" class="btn-chip ${!this.pdfMerge ? "active" : ""}" data-pdf-merge="false">${esc(t("imgPdfSingle"))}</button>
+                <button type="button" class="btn-chip ${this.pdfMerge ? "active" : ""}" data-pdf-merge="true">${esc(t("imgPdfMerge"))}</button>
               </div>
             </div>
           `
@@ -260,7 +265,7 @@ export class ImageView {
               ? `
             <div class="field">
               <div class="row-between">
-                <label for="img-quality" class="label">Kualitas Output (${this.targetFormat.toUpperCase()})</label>
+                <label for="img-quality" class="label">${esc(t("imgQualityLabel", { fmt: this.targetFormat.toUpperCase() }))}</label>
                 <span class="mono" data-quality-val style="font-size:12px;font-weight:700;">${this.quality}%</span>
               </div>
               <input id="img-quality" type="range" class="range" min="1" max="100" value="${this.quality}" ${this.converting ? "disabled" : ""} />
@@ -271,11 +276,11 @@ export class ImageView {
 
           <div class="grid-2">
             <div class="field">
-              <label for="img-resize-mode" class="label">Ubah Ukuran (Resize)</label>
+              <label for="img-resize-mode" class="label">${esc(t("imgResizeLabel"))}</label>
               <select id="img-resize-mode" class="select" ${this.converting ? "disabled" : ""}>
-                <option value="none" ${this.resizeMode === "none" ? "selected" : ""}>Pertahankan Dimensi Asli</option>
-                <option value="percent" ${this.resizeMode === "percent" ? "selected" : ""}>Skala Persentase (%)</option>
-                <option value="pixels" ${this.resizeMode === "pixels" ? "selected" : ""}>Dimensi Piksel (W x H)</option>
+                <option value="none" ${this.resizeMode === "none" ? "selected" : ""}>${esc(t("imgResizeNone"))}</option>
+                <option value="percent" ${this.resizeMode === "percent" ? "selected" : ""}>${esc(t("imgResizePercent"))}</option>
+                <option value="pixels" ${this.resizeMode === "pixels" ? "selected" : ""}>${esc(t("imgResizePixels"))}</option>
               </select>
             </div>
 
@@ -283,7 +288,7 @@ export class ImageView {
               this.resizeMode === "percent"
                 ? `
               <div class="field">
-                <label for="img-resize-pct" class="label">Persentase (%)</label>
+                <label for="img-resize-pct" class="label">${esc(t("imgPercentLabel"))}</label>
                 <input id="img-resize-pct" type="number" min="5" max="400" class="input" value="${this.resizePercent}" ${this.converting ? "disabled" : ""} />
               </div>
             `
@@ -291,21 +296,21 @@ export class ImageView {
                 ? `
               <div class="grid-2">
                 <div class="field">
-                  <label for="img-resize-w" class="label">Lebar (px)</label>
+                  <label for="img-resize-w" class="label">${esc(t("imgWidthLabel"))}</label>
                   <input id="img-resize-w" type="number" min="1" class="input" placeholder="Auto" value="${esc(this.resizeWidth)}" ${this.converting ? "disabled" : ""} />
                 </div>
                 <div class="field">
-                  <label for="img-resize-h" class="label">Tinggi (px)</label>
+                  <label for="img-resize-h" class="label">${esc(t("imgHeightLabel"))}</label>
                   <input id="img-resize-h" type="number" min="1" class="input" placeholder="Auto" value="${esc(this.resizeHeight)}" ${this.converting ? "disabled" : ""} />
                 </div>
               </div>
             `
                 : `
               <div class="field">
-                <label for="img-outdir" class="label">Folder Tujuan</label>
+                <label for="img-outdir" class="label">${esc(t("ytOutputDirLabel"))}</label>
                 <div class="row-nowrap">
                   <input id="img-outdir" type="text" class="input" value="${esc(this.effectiveOutputDir)}" readonly />
-                  <button type="button" class="btn btn-secondary" data-action="pick-dir" ${this.converting ? "disabled" : ""}>Ubah</button>
+                  <button type="button" class="btn btn-secondary" data-action="pick-dir" ${this.converting ? "disabled" : ""}>${esc(t("change"))}</button>
                 </div>
               </div>
             `
@@ -316,10 +321,10 @@ export class ImageView {
             this.resizeMode !== "none"
               ? `
             <div class="field">
-              <label for="img-outdir" class="label">Folder Tujuan</label>
+              <label for="img-outdir" class="label">${esc(t("ytOutputDirLabel"))}</label>
               <div class="row-nowrap">
                 <input id="img-outdir" type="text" class="input" value="${esc(this.effectiveOutputDir)}" readonly />
-                <button type="button" class="btn btn-secondary" data-action="pick-dir" ${this.converting ? "disabled" : ""}>Ubah</button>
+                <button type="button" class="btn btn-secondary" data-action="pick-dir" ${this.converting ? "disabled" : ""}>${esc(t("change"))}</button>
               </div>
             </div>
           `
@@ -331,7 +336,7 @@ export class ImageView {
               ? `
             <label class="checkbox-label">
               <input type="checkbox" id="img-exif" ${this.keepExif ? "checked" : ""} ${this.converting ? "disabled" : ""} />
-              <span>Pertahankan metadata EXIF (nonaktifkan untuk hapus data kamera &amp; lokasi)</span>
+              <span>${esc(t("imgExifLabel"))}</span>
             </label>
           `
               : ""
@@ -339,7 +344,7 @@ export class ImageView {
 
           <div class="row">
             <button type="button" class="btn btn-primary" data-action="convert" ${this.files.length === 0 || this.converting ? "disabled" : ""}>
-              ${this.converting ? "Mengonversi..." : `Konversi ${this.files.length > 0 ? `(${this.files.length} File)` : ""}`}
+              ${esc(this.converting ? t("imgConvertingBtn") : this.files.length > 0 ? t("imgConvertCountBtn", { count: this.files.length }) : t("imgConvertBtn"))}
             </button>
           </div>
 
@@ -361,10 +366,10 @@ export class ImageView {
               ? `
             <div class="alert alert-error" role="alert">
               <div>
-                <p class="label" style="margin:0;">Konversi Gagal</p>
+                <p class="label" style="margin:0;">${esc(t("imgErrTitle"))}</p>
                 <p class="mono" style="margin:4px 0 0;font-size:12px;color:var(--color-ink);">${esc(this.error)}</p>
               </div>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-error">Tutup</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="clear-error">${esc(t("close"))}</button>
             </div>
           `
               : ""
@@ -376,8 +381,8 @@ export class ImageView {
             ? `
           <section class="stack">
             <div class="row-between">
-              <h2 class="label" style="margin:0;">Hasil Konversi (${this.batchResult.items.filter((i) => i.ok).length}/${this.batchResult.items.length} Berhasil)</h2>
-              <button type="button" class="btn btn-sm btn-primary" data-action="open-out-dir">Buka Folder Output</button>
+              <h2 class="label" style="margin:0;">${esc(t("imgResultHeading", { ok: this.batchResult.items.filter((i) => i.ok).length, total: this.batchResult.items.length }))}</h2>
+              <button type="button" class="btn btn-sm btn-primary" data-action="open-out-dir">${esc(t("imgOpenOutputDir"))}</button>
             </div>
             <div class="list-box">
               ${this.batchResult.items
@@ -390,15 +395,15 @@ export class ImageView {
                       ${
                         item.ok
                           ? `${formatBytes(item.originalBytes)} -> ${formatBytes(item.outputBytes)}`
-                          : esc(item.error ?? "Gagal dikonversi")
+                          : esc(item.error ?? t("imgFail"))
                       }
                     </div>
                   </div>
                   <div class="row">
-                    <span class="badge ${item.ok ? "badge-ok" : "badge-stop"}">${item.ok ? "OK" : "Gagal"}</span>
+                    <span class="badge ${item.ok ? "badge-ok" : "badge-stop"}">${esc(item.ok ? t("imgOk") : t("imgFail"))}</span>
                     ${
                       item.ok
-                        ? `<button type="button" class="btn btn-sm btn-secondary" data-open-item="${esc(item.outputPath)}">Tampilkan</button>`
+                        ? `<button type="button" class="btn btn-sm btn-secondary" data-open-item="${esc(item.outputPath)}">${esc(t("imgShow"))}</button>`
                         : ""
                     }
                   </div>

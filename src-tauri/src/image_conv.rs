@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
 use crate::bin_manager::{notify_windows, resolve_binary, std_cmd_no_window};
-use crate::settings::load_settings;
+use crate::settings::{is_id, load_settings};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,7 +130,12 @@ fn decode_svg_to_image(raw: &[u8]) -> Result<DynamicImage, String> {
 
 fn decode_heic_via_ffmpeg(path: &Path) -> Result<DynamicImage, String> {
     let ffmpeg = resolve_binary("ffmpeg").ok_or_else(|| {
-        "Format HEIC memerlukan FFmpeg. Unduh FFmpeg melalui menu Pengaturan.".to_string()
+        if is_id() {
+            "Format HEIC memerlukan FFmpeg. Unduh FFmpeg melalui menu Pengaturan."
+        } else {
+            "HEIC format requires FFmpeg. Download FFmpeg in Settings."
+        }
+        .to_string()
     })?;
     let out = std_cmd_no_window(&ffmpeg)
         .args([
@@ -484,12 +489,21 @@ pub async fn convert_images(
     .await
     .map_err(|e| format!("Task konversi gambar gagal: {e}"))??;
 
+    let id_lang = is_id();
     let ok_count = items.iter().filter(|i| i.ok).count();
     if ok_count > 0 && load_settings().notify_on_complete {
-        notify_windows(
-            "Konversi Gambar Selesai",
-            &format!("{ok_count} file berhasil dikonversi ke {}.", req.target_format.to_uppercase()),
-        );
+        let fmt = req.target_format.to_uppercase();
+        if id_lang {
+            notify_windows(
+                "Konversi Gambar Selesai",
+                &format!("{ok_count} file berhasil dikonversi ke {fmt}."),
+            );
+        } else {
+            notify_windows(
+                "Image Conversion Complete",
+                &format!("{ok_count} file(s) converted to {fmt}."),
+            );
+        }
     }
 
     Ok(ImageConvertBatchResult {

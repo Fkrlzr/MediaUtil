@@ -1,7 +1,8 @@
 import "./styles.css";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, esc, uid } from "./api";
-import type { AppSettings, DependencyStatus, TabId, ThemeMode } from "./types";
+import { setLanguage, t } from "./i18n";
+import type { AppSettings, DependencyStatus, Language, TabId, ThemeMode } from "./types";
 import { YoutubeView } from "./views/youtubeView";
 import { CompressorView } from "./views/compressorView";
 import { ImageView } from "./views/imageView";
@@ -36,6 +37,7 @@ class MediaUtilApp {
     outputDir: "",
     theme: "system",
     notifyOnComplete: true,
+    language: "en",
   };
   private deps: DependencyStatus | null = null;
   private dragActive = false;
@@ -49,38 +51,52 @@ class MediaUtilApp {
   private mainEl: HTMLElement | null = null;
 
   constructor() {
+    setLanguage("en");
+
     this.ytView = new YoutubeView({
       getOutputDir: () => this.settings.outputDir,
       getDeps: () => this.deps,
       goToSettings: () => this.switchTab("settings"),
-      showToast: (t, b, p) => this.showToast(t, b, p),
+      showToast: (title, body, p) => this.showToast(title, body, p),
     });
 
     this.compView = new CompressorView({
       getOutputDir: () => this.settings.outputDir,
       getDeps: () => this.deps,
       goToSettings: () => this.switchTab("settings"),
-      showToast: (t, b, p) => this.showToast(t, b, p),
+      showToast: (title, body, p) => this.showToast(title, body, p),
     });
 
     this.imgView = new ImageView({
       getOutputDir: () => this.settings.outputDir,
-      showToast: (t, b, p) => this.showToast(t, b, p),
+      showToast: (title, body, p) => this.showToast(title, body, p),
     });
 
     this.setView = new SettingsView({
       getSettings: () => this.settings,
       saveSettings: async (next) => {
-        this.settings = await api.updateSettings(next);
-        this.applyTheme(this.settings.theme);
-        this.renderShellMeta();
-        if (this.activeTab === "settings") this.setView.render();
+        const prevLang = this.settings.language;
+        this.settings = next;
+        setLanguage(next.language);
+        this.applyTheme(next.theme);
+        if (prevLang !== next.language) {
+          this.renderShell();
+          this.mountActiveView();
+        } else {
+          this.renderShellMeta();
+          if (this.activeTab === "settings") this.setView.render();
+        }
+        try {
+          this.settings = await api.updateSettings(next);
+        } catch {
+          // Preview fallback when running outside Tauri runtime
+        }
       },
       getDeps: () => this.deps,
       refreshDeps: async () => {
         await this.loadDependencies();
       },
-      showToast: (t, b, p) => this.showToast(t, b, p),
+      showToast: (title, body, p) => this.showToast(title, body, p),
     });
   }
 
@@ -88,7 +104,6 @@ class MediaUtilApp {
     this.renderShell();
     this.mountActiveView();
 
-    // Listen to OS dark/light theme changes when mode === "system"
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     media.addEventListener("change", () => {
       if (this.settings.theme === "system") {
@@ -97,8 +112,14 @@ class MediaUtilApp {
     });
 
     try {
-      this.settings = await api.getSettings();
+      const loaded = await api.getSettings();
+      this.settings = {
+        ...loaded,
+        language: loaded.language === "id" ? "id" : "en",
+      };
+      setLanguage(this.settings.language);
       this.applyTheme(this.settings.theme);
+      this.renderShell();
     } catch {
       this.applyTheme("system");
     }
@@ -106,14 +127,12 @@ class MediaUtilApp {
     await this.loadDependencies();
     this.mountActiveView();
 
-    // Subscribe to backend progress events
     try {
       await api.onYtProgress((p) => this.ytView.onProgress(p));
       await api.onCompressProgress((p) => this.compView.onProgress(p));
       await api.onImageProgress((p) => this.imgView.onProgress(p));
       await api.onToolProgress((p) => this.setView.onToolProgress(p));
 
-      // Native Tauri drag-and-drop gives exact filesystem paths across entire window
       await getCurrentWebview().onDragDropEvent((event) => {
         if (event.payload.type === "enter" || event.payload.type === "over") {
           if (!this.dragActive) {
@@ -162,6 +181,16 @@ class MediaUtilApp {
     void api.updateSettings(next).catch(() => {});
   }
 
+  private toggleLanguage(): void {
+    const nextLang: Language = this.settings.language === "en" ? "id" : "en";
+    const next = { ...this.settings, language: nextLang };
+    this.settings = next;
+    setLanguage(nextLang);
+    this.renderShell();
+    this.mountActiveView();
+    void api.updateSettings(next).catch(() => {});
+  }
+
   private async handleDroppedFiles(paths: string[]): Promise<void> {
     if (!paths || paths.length === 0) return;
     const videoPaths: string[] = [];
@@ -180,10 +209,7 @@ class MediaUtilApp {
       this.switchTab("compress");
       await this.compView.loadVideoPath(videoPaths[0]);
     } else {
-      this.showToast(
-        "Format Tidak Didukung",
-        "Tarik file video (MP4/MKV/MOV/AVI/WebM) atau gambar (PNG/JPG/WebP/SVG/HEIC)."
-      );
+      this.showToast(t("unsupportedTitle"), t("unsupportedBody"));
     }
   }
 
@@ -243,7 +269,7 @@ class MediaUtilApp {
     if (this.toasts.length > 3) this.toasts.shift();
     this.renderToasts();
     window.setTimeout(() => {
-      this.toasts = this.toasts.filter((t) => t.id !== id);
+      this.toasts = this.toasts.filter((item) => item.id !== id);
       this.renderToasts();
     }, 6500);
   }
@@ -253,16 +279,16 @@ class MediaUtilApp {
     if (!stack) return;
     stack.innerHTML = this.toasts
       .map(
-        (t) => `
+        (toast) => `
       <div class="toast" role="status">
         <div class="toast-header">
-          <span class="label" style="color:var(--color-ok);">${esc(t.title)}</span>
-          <button type="button" class="btn btn-sm btn-ghost" data-dismiss-toast="${t.id}" aria-label="Tutup notifikasi">X</button>
+          <span class="label" style="color:var(--color-ok);">${esc(toast.title)}</span>
+          <button type="button" class="btn btn-sm btn-ghost" data-dismiss-toast="${toast.id}" aria-label="${esc(t("dismissNotif"))}">X</button>
         </div>
-        <div style="font-size:13px;">${esc(t.body)}</div>
+        <div style="font-size:13px;">${esc(toast.body)}</div>
         ${
-          t.folderPath
-            ? `<div><button type="button" class="btn btn-sm btn-primary" data-toast-open="${esc(t.folderPath)}">Buka Folder</button></div>`
+          toast.folderPath
+            ? `<div><button type="button" class="btn btn-sm btn-primary" data-toast-open="${esc(toast.folderPath)}">${esc(t("openFolder"))}</button></div>`
             : ""
         }
       </div>
@@ -272,7 +298,7 @@ class MediaUtilApp {
 
     stack.querySelectorAll<HTMLButtonElement>("[data-dismiss-toast]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this.toasts = this.toasts.filter((t) => t.id !== btn.dataset.dismissToast);
+        this.toasts = this.toasts.filter((item) => item.id !== btn.dataset.dismissToast);
         this.renderToasts();
       });
     });
@@ -301,28 +327,32 @@ class MediaUtilApp {
     const d = this.deps;
     const themeLabel =
       this.settings.theme === "system"
-        ? "TEMA: AUTO"
+        ? t("themeAuto")
         : this.settings.theme === "dark"
-        ? "TEMA: DARK"
-        : "TEMA: LIGHT";
+        ? t("themeDark")
+        : t("themeLight");
 
     metaEl.innerHTML = `
-      <button type="button" class="badge ${d?.ytdlp.installed ? "badge-ok" : "badge-stop"}" data-meta-settings title="Status yt-dlp">
-        YT-DLP: ${d ? (d.ytdlp.installed ? "SIAP" : "KOSONG") : "..."}
+      <button type="button" class="badge ${d?.ytdlp.installed ? "badge-ok" : "badge-stop"}" data-meta-settings title="yt-dlp">
+        YT-DLP: ${d ? (d.ytdlp.installed ? t("statusReady") : t("statusMissing")) : "..."}
       </button>
-      <button type="button" class="badge ${d?.ffmpeg.installed ? "badge-ok" : "badge-stop"}" data-meta-settings title="Status FFmpeg">
-        FFMPEG: ${d ? (d.ffmpeg.installed ? "SIAP" : "KOSONG") : "..."}
+      <button type="button" class="badge ${d?.ffmpeg.installed ? "badge-ok" : "badge-stop"}" data-meta-settings title="FFmpeg">
+        FFMPEG: ${d ? (d.ffmpeg.installed ? t("statusReady") : t("statusMissing")) : "..."}
       </button>
       ${
         d && d.gpuEncoders.length > 0
           ? `<span class="badge badge-accent">GPU: ${esc(d.gpuEncoders[0].split("_")[1]?.toUpperCase() ?? "ON")}</span>`
           : ""
       }
-      <button type="button" class="btn btn-sm btn-ghost" id="btn-cycle-theme">${themeLabel}</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="btn-toggle-lang">${esc(t("langToggle"))}</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="btn-cycle-theme">${esc(themeLabel)}</button>
     `;
 
     metaEl.querySelectorAll("[data-meta-settings]").forEach((b) => {
       b.addEventListener("click", () => this.switchTab("settings"));
+    });
+    metaEl.querySelector("#btn-toggle-lang")?.addEventListener("click", () => {
+      this.toggleLanguage();
     });
     metaEl.querySelector("#btn-cycle-theme")?.addEventListener("click", () => {
       this.cycleTheme();
@@ -343,39 +373,39 @@ class MediaUtilApp {
         </header>
 
         <div class="workspace">
-          <aside class="sidebar" aria-label="Navigasi Modul">
+          <aside class="sidebar" aria-label="${esc(t("navAria"))}">
             <nav class="nav-list">
-              <button type="button" class="nav-btn active" data-tab="youtube">
+              <button type="button" class="nav-btn ${this.activeTab === "youtube" ? "active" : ""}" data-tab="youtube">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                   <rect x="2" y="5" width="20" height="14" />
                   <polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none" />
                 </svg>
-                <span>YouTube</span>
+                <span>${esc(t("navYoutube"))}</span>
               </button>
-              <button type="button" class="nav-btn" data-tab="compress">
+              <button type="button" class="nav-btn ${this.activeTab === "compress" ? "active" : ""}" data-tab="compress">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                   <rect x="3" y="4" width="18" height="16" />
                   <path d="M9 12h6M9 9l-3 3 3 3M15 9l3 3-3 3" />
                 </svg>
-                <span>Kompres Video</span>
+                <span>${esc(t("navCompress"))}</span>
               </button>
-              <button type="button" class="nav-btn" data-tab="image">
+              <button type="button" class="nav-btn ${this.activeTab === "image" ? "active" : ""}" data-tab="image">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                   <rect x="3" y="3" width="18" height="18" />
                   <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" stroke="none" />
                   <polyline points="21,16 15,10 5,21" />
                 </svg>
-                <span>Konversi Gambar</span>
+                <span>${esc(t("navImage"))}</span>
               </button>
             </nav>
 
             <div class="sidebar-footer">
-              <button type="button" class="nav-btn" data-tab="settings">
+              <button type="button" class="nav-btn ${this.activeTab === "settings" ? "active" : ""}" data-tab="settings">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                   <circle cx="12" cy="12" r="3" />
                   <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
                 </svg>
-                <span>Pengaturan</span>
+                <span>${esc(t("navSettings"))}</span>
               </button>
               <div class="mono" style="font-size:10px;color:var(--color-mute);padding:0 12px;">
                 v1.0.0 | Offline-First
@@ -388,9 +418,9 @@ class MediaUtilApp {
 
         <div id="drag-overlay" class="drag-overlay" style="display:none;">
           <div class="drag-overlay-box">
-            <div class="display" style="font-size:28px;">LEPAS FILE DI SINI</div>
+            <div class="display" style="font-size:28px;">${esc(t("dragTitle"))}</div>
             <p class="mono" style="margin:8px 0 0;font-size:12px;color:#B4B4BE;">
-              Video masuk ke Kompresor | Gambar masuk ke Konverter
+              ${esc(t("dragSubtitle"))}
             </p>
           </div>
         </div>
@@ -401,6 +431,7 @@ class MediaUtilApp {
 
     this.mainEl = document.getElementById("main-area");
     this.renderShellMeta();
+    this.renderToasts();
 
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {

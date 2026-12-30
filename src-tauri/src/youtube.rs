@@ -8,7 +8,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::Mutex;
 
 use crate::bin_manager::{cmd_no_window, notify_windows, resolve_binary};
-use crate::settings::load_settings;
+use crate::settings::{is_id, load_settings};
 
 pub type ActiveJobs = Arc<Mutex<std::collections::HashMap<String, u32>>>;
 
@@ -62,40 +62,86 @@ pub fn is_valid_youtube_url(url: &str) -> bool {
 }
 
 pub fn humanize_ytdlp_error(stderr: &str) -> String {
+    humanize_ytdlp_error_lang(stderr, is_id())
+}
+
+pub fn humanize_ytdlp_error_lang(stderr: &str, id_lang: bool) -> String {
     let lower = stderr.to_lowercase();
     if lower.contains("private video") || lower.contains("members-only") || lower.contains("sign in to confirm") {
-        "Video bersifat pribadi, terbatas, atau memerlukan login.".into()
+        if id_lang {
+            "Video bersifat pribadi, terbatas, atau memerlukan login."
+        } else {
+            "This video is private, restricted, or requires sign-in."
+        }
+        .into()
     } else if lower.contains("video unavailable") || lower.contains("removed") || lower.contains("does not exist") {
-        "Video tidak tersedia atau telah dihapus oleh pemiliknya.".into()
+        if id_lang {
+            "Video tidak tersedia atau telah dihapus oleh pemiliknya."
+        } else {
+            "Video is unavailable or has been removed."
+        }
+        .into()
     } else if lower.contains("unable to download webpage")
         || lower.contains("timed out")
         || lower.contains("getaddrinfo")
         || lower.contains("connection reset")
         || lower.contains("network")
     {
-        "Koneksi terputus. Periksa jaringan internet Anda lalu coba lagi.".into()
+        if id_lang {
+            "Koneksi terputus. Periksa jaringan internet Anda lalu coba lagi."
+        } else {
+            "Connection lost. Check your internet connection and try again."
+        }
+        .into()
     } else if lower.contains("ffmpeg") {
-        "FFmpeg diperlukan untuk menggabungkan audio/video atau konversi MP3. Unduh melalui Pengaturan.".into()
+        if id_lang {
+            "FFmpeg diperlukan untuk menggabungkan audio/video atau konversi MP3. Unduh melalui Pengaturan."
+        } else {
+            "FFmpeg is required to merge audio/video or convert MP3. Download it in Settings."
+        }
+        .into()
     } else if lower.contains("unsupported url") || lower.contains("is not a valid url") {
-        "URL tidak valid. Pastikan tautan berasal dari YouTube.".into()
+        if id_lang {
+            "URL tidak valid. Pastikan tautan berasal dari YouTube."
+        } else {
+            "Invalid URL. Make sure the link is from YouTube."
+        }
+        .into()
     } else {
+        let fallback = if id_lang {
+            "Terjadi kesalahan saat memproses video YouTube."
+        } else {
+            "An error occurred while processing the YouTube video."
+        };
         let last_err = stderr
             .lines()
             .rev()
             .find(|l| l.contains("ERROR:") || !l.trim().is_empty())
-            .unwrap_or("Terjadi kesalahan saat memproses video YouTube.");
+            .unwrap_or(fallback);
         last_err.replace("ERROR:", "").trim().to_string()
     }
 }
 
 pub async fn analyze_youtube(url: String) -> Result<YoutubeMetadata, String> {
     let clean = url.trim().to_string();
+    let id_lang = is_id();
     if !is_valid_youtube_url(&clean) {
-        return Err("URL tidak valid. Gunakan link youtube.com/watch, youtu.be, atau Shorts.".into());
+        return Err(if id_lang {
+            "URL tidak valid. Gunakan link youtube.com/watch, youtu.be, atau Shorts."
+        } else {
+            "Invalid URL. Use a youtube.com/watch, youtu.be, or Shorts link."
+        }
+        .into());
     }
 
-    let ytdlp = resolve_binary("yt-dlp")
-        .ok_or_else(|| "yt-dlp belum terpasang. Buka menu Pengaturan untuk mengunduhnya.".to_string())?;
+    let ytdlp = resolve_binary("yt-dlp").ok_or_else(|| {
+        if id_lang {
+            "yt-dlp belum terpasang. Buka menu Pengaturan untuk mengunduhnya."
+        } else {
+            "yt-dlp is not installed. Open Settings to download it."
+        }
+        .to_string()
+    })?;
 
     let out = cmd_no_window(&ytdlp)
         .args([
@@ -167,14 +213,27 @@ pub async fn download_youtube(
     jobs: ActiveJobs,
     req: YoutubeDownloadRequest,
 ) -> Result<YoutubeDownloadResult, String> {
+    let id_lang = is_id();
     if !is_valid_youtube_url(&req.url) {
-        return Err("URL YouTube tidak valid.".into());
+        return Err(if id_lang { "URL YouTube tidak valid." } else { "Invalid YouTube URL." }.into());
     }
 
-    let ytdlp = resolve_binary("yt-dlp")
-        .ok_or_else(|| "yt-dlp belum terpasang. Buka menu Pengaturan untuk mengunduhnya.".to_string())?;
-    let ffmpeg = resolve_binary("ffmpeg")
-        .ok_or_else(|| "FFmpeg belum terpasang. Buka menu Pengaturan untuk mengunduhnya.".to_string())?;
+    let ytdlp = resolve_binary("yt-dlp").ok_or_else(|| {
+        if id_lang {
+            "yt-dlp belum terpasang. Buka menu Pengaturan untuk mengunduhnya."
+        } else {
+            "yt-dlp is not installed. Open Settings to download it."
+        }
+        .to_string()
+    })?;
+    let ffmpeg = resolve_binary("ffmpeg").ok_or_else(|| {
+        if id_lang {
+            "FFmpeg belum terpasang. Buka menu Pengaturan untuk mengunduhnya."
+        } else {
+            "FFmpeg is not installed. Open Settings to download it."
+        }
+        .to_string()
+    })?;
 
     let out_dir = PathBuf::from(&req.output_dir);
     std::fs::create_dir_all(&out_dir)
@@ -265,7 +324,7 @@ pub async fn download_youtube(
                             percent: pct,
                             speed,
                             eta,
-                            status: "Mengunduh".into(),
+                            status: if id_lang { "Mengunduh" } else { "Downloading" }.into(),
                         },
                     );
                 }
@@ -279,7 +338,7 @@ pub async fn download_youtube(
                         percent: 98.0,
                         speed: "-".into(),
                         eta: "00:00".into(),
-                        status: "Mengonversi & menggabungkan".into(),
+                        status: if id_lang { "Mengonversi & menggabungkan" } else { "Converting & merging" }.into(),
                     },
                 );
             }
@@ -320,12 +379,16 @@ pub async fn download_youtube(
             percent: 100.0,
             speed: "-".into(),
             eta: "00:00".into(),
-            status: "Selesai".into(),
+            status: if id_lang { "Selesai" } else { "Done" }.into(),
         },
     );
 
     if load_settings().notify_on_complete {
-        notify_windows("Unduhan YouTube Selesai", "File berhasil disimpan ke folder tujuan.");
+        if id_lang {
+            notify_windows("Unduhan YouTube Selesai", "File berhasil disimpan ke folder tujuan.");
+        } else {
+            notify_windows("YouTube Download Complete", "File saved to the output folder.");
+        }
     }
 
     Ok(YoutubeDownloadResult {
@@ -349,7 +412,8 @@ mod tests {
 
     #[test]
     fn humanizes_common_errors() {
-        assert!(humanize_ytdlp_error("ERROR: Private video. Sign in").contains("pribadi"));
-        assert!(humanize_ytdlp_error("ERROR: Unable to download webpage: timed out").contains("Koneksi terputus"));
+        assert!(humanize_ytdlp_error_lang("ERROR: Private video. Sign in", false).contains("private"));
+        assert!(humanize_ytdlp_error_lang("ERROR: Private video. Sign in", true).contains("pribadi"));
+        assert!(humanize_ytdlp_error_lang("ERROR: Unable to download webpage: timed out", false).contains("Connection lost"));
     }
 }

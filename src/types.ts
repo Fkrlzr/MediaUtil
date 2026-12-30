@@ -1,11 +1,13 @@
 export type TabId = "youtube" | "compress" | "image" | "settings";
 
 export type ThemeMode = "system" | "light" | "dark";
+export type Language = "en" | "id";
 
 export interface AppSettings {
   outputDir: string;
   theme: ThemeMode;
   notifyOnComplete: boolean;
+  language: Language;
 }
 
 export interface ToolStatus {

@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::bin_manager::{cmd_no_window, detect_gpu_encoders, notify_windows, resolve_binary};
-use crate::settings::load_settings;
+use crate::settings::{is_id, load_settings};
 use crate::youtube::ActiveJobs;
 
 #[derive(Debug, Clone, Serialize)]
@@ -71,10 +71,20 @@ pub fn calculate_compression_plan(
     codec: &str,
 ) -> Result<CompressionPlan, String> {
     if duration_sec <= 0.1 {
-        return Err("Durasi video tidak valid atau terlalu pendek.".into());
+        return Err(if is_id() {
+            "Durasi video tidak valid atau terlalu pendek."
+        } else {
+            "Video duration is invalid or too short."
+        }
+        .into());
     }
     if target_mb <= 0.2 {
-        return Err("Target ukuran minimal 0.2 MB.".into());
+        return Err(if is_id() {
+            "Target ukuran minimal 0.2 MB."
+        } else {
+            "Minimum target size is 0.2 MB."
+        }
+        .into());
     }
 
     // 3% safety headroom for MP4 container atoms + muxing variance (keeps output <= target, within 5%)
@@ -97,10 +107,17 @@ pub fn calculate_compression_plan(
     if video_kbps_f < 55.0 {
         let min_mb = ((55.0 + audio_kbps as f64) * 1000.0 * duration_sec)
             / (1024.0 * 1024.0 * 8.0 * 0.965);
-        return Err(format!(
-            "Target ukuran terlalu kecil untuk durasi video ini (minimal sekitar {:.1} MB).",
-            min_mb.max(0.5)
-        ));
+        return Err(if is_id() {
+            format!(
+                "Target ukuran terlalu kecil untuk durasi video ini (minimal sekitar {:.1} MB).",
+                min_mb.max(0.5)
+            )
+        } else {
+            format!(
+                "Target size is too small for this video duration (minimum approx. {:.1} MB).",
+                min_mb.max(0.5)
+            )
+        });
     }
 
     let video_kbps = video_kbps_f.floor() as u32;
@@ -128,13 +145,20 @@ pub fn calculate_compression_plan(
 }
 
 pub async fn probe_video(path: String) -> Result<VideoInfo, String> {
+    let id_lang = is_id();
     let p = Path::new(&path);
     if !p.is_file() {
-        return Err("File video tidak ditemukan.".into());
+        return Err(if id_lang { "File video tidak ditemukan." } else { "Video file not found." }.into());
     }
 
-    let ffprobe = resolve_binary("ffprobe")
-        .ok_or_else(|| "FFprobe belum terpasang. Buka menu Pengaturan untuk mengunduh FFmpeg.".to_string())?;
+    let ffprobe = resolve_binary("ffprobe").ok_or_else(|| {
+        if id_lang {
+            "FFprobe belum terpasang. Buka menu Pengaturan untuk mengunduh FFmpeg."
+        } else {
+            "FFprobe is not installed. Open Settings to download FFmpeg."
+        }
+        .to_string()
+    })?;
 
     let meta = std::fs::metadata(p).map_err(|e| format!("Gagal membaca ukuran file: {e}"))?;
     let size_bytes = meta.len();
@@ -349,8 +373,15 @@ pub async fn compress_video(
     jobs: ActiveJobs,
     req: CompressRequest,
 ) -> Result<CompressResult, String> {
-    let ffmpeg = resolve_binary("ffmpeg")
-        .ok_or_else(|| "FFmpeg belum terpasang. Buka menu Pengaturan untuk mengunduhnya.".to_string())?;
+    let id_lang = is_id();
+    let ffmpeg = resolve_binary("ffmpeg").ok_or_else(|| {
+        if id_lang {
+            "FFmpeg belum terpasang. Buka menu Pengaturan untuk mengunduhnya."
+        } else {
+            "FFmpeg is not installed. Open Settings to download it."
+        }
+        .to_string()
+    })?;
 
     let info = probe_video(req.input_path.clone()).await?;
     let plan = calculate_compression_plan(
@@ -468,7 +499,7 @@ pub async fn compress_video(
             &app,
             &jobs,
             &req.job_id,
-            "Pass 1/2 (Analisis bitrate)",
+            if id_lang { "Pass 1/2 (Analisis bitrate)" } else { "Pass 1/2 (Analyzing bitrate)" },
             0.0,
             42.0,
         )
@@ -524,7 +555,7 @@ pub async fn compress_video(
             &app,
             &jobs,
             &req.job_id,
-            "Pass 2/2 (Encoding video)",
+            if id_lang { "Pass 2/2 (Encoding video)" } else { "Pass 2/2 (Encoding video)" },
             42.0,
             100.0,
         )
@@ -548,19 +579,23 @@ pub async fn compress_video(
         CompressProgress {
             job_id: req.job_id,
             percent: 100.0,
-            stage: "Selesai".into(),
+            stage: if id_lang { "Selesai" } else { "Done" }.into(),
         },
     );
 
     if load_settings().notify_on_complete {
-        notify_windows(
-            "Kompresi Video Selesai",
-            &format!(
-                "Ukuran akhir: {:.2} MB (hemat {:.1}%).",
-                compressed_bytes as f64 / (1024.0 * 1024.0),
-                saved_percent.max(0.0)
-            ),
-        );
+        let mb = compressed_bytes as f64 / (1024.0 * 1024.0);
+        if id_lang {
+            notify_windows(
+                "Kompresi Video Selesai",
+                &format!("Ukuran akhir: {mb:.2} MB (hemat {:.1}%).", saved_percent.max(0.0)),
+            );
+        } else {
+            notify_windows(
+                "Video Compression Complete",
+                &format!("Final size: {mb:.2} MB (saved {:.1}%).", saved_percent.max(0.0)),
+            );
+        }
     }
 
     Ok(CompressResult {
@@ -596,6 +631,6 @@ mod tests {
     #[test]
     fn rejects_impossibly_small_target() {
         let err = calculate_compression_plan(3600.0, 1.0, 1080, true, true, "h264").unwrap_err();
-        assert!(err.contains("terlalu kecil"));
+        assert!(err.contains("too small") || err.contains("terlalu kecil"));
     }
 }
