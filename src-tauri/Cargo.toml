@@ -1,0 +1,41 @@
+[package]
+name = "mediautil"
+version = "1.0.0"
+description = "All-in-one offline-first media utility for Windows"
+authors = ["MediaUtil"]
+edition = "2021"
+
+[lib]
+name = "mediautil_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "fs", "sync", "time", "rt-multi-thread"] }
+image = "0.25"
+webp = "0.3"
+resvg = "0.45"
+vtracer = "0.6"
+pdf-writer = "0.12"
+img-parts = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+futures-util = "0.3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+dirs = "6"
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.7"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
